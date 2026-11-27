@@ -3,12 +3,16 @@ import useSWR from "swr";
 import { fetchTodos, createTodo, updateTodo, deleteTodo } from "./api";
 import { Todo } from "./types";
 import TodoEdit from "./TodoEdit";
+import { authClient } from "./auth-client";
 
 export default function App() {
   const { data: todos, error, isLoading, mutate } = useSWR("todos", fetchTodos);
   const [title, setTitle] = useState("");
   const [actionError, setActionError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { data: session } = authClient.useSession();
+  authClient.signIn.social({ provider: "github", callbackURL: "/" });
+  authClient.signOut();
 
   async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -84,9 +88,7 @@ export default function App() {
         </div>
       ) : (
         <>
-          {!isLoading && todos?.length === 0 && (
-            <p>No todos yet.</p>
-          )}
+          {!isLoading && todos?.length === 0 && <p>No todos yet.</p>}
 
           <ul className="todo-list">
             {todos?.map((todo) => (
