@@ -1,44 +1,58 @@
 import { Router } from "express";
-import { todoModel, toTodo } from "../models/Todo.js";
+
+import { requireAuth } from "../middleware/auth";
+import { TodoModel, toTodo } from "../models/Todo";
+import type { NewTodo } from "../types";
 
 export const todosRouter = Router();
 
-todosRouter.get("/", async (request, response) => {
-  const todos = await todoModel.find();
-  response.json(todos.map(toTodo));
+// Every todo route needs a login. requireAuth puts the user id into response.locals.userId.
+todosRouter.use(requireAuth);
+
+// GET /api/todos: only my todos
+todosRouter.get("/", async (_request, response) => {
+  const docs = await TodoModel.find({ owner: response.locals.userId });
+  response.json(docs.map(toTodo));
 });
 
+// POST /api/todos: the owner comes from the session, never from the body
 todosRouter.post("/", async (request, response) => {
-  const todo = await todoModel.create({ title: request.body?.title });
-  response.status(201).json(toTodo(todo));
+  const doc = await TodoModel.create({
+    ...(request.body as NewTodo),
+    owner: response.locals.userId,
+  });
+  response.status(201).json(toTodo(doc));
 });
 
+// PUT /api/todos/:id: only my todo
 todosRouter.put("/:id", async (request, response) => {
-  const todo = await todoModel.findByIdAndUpdate(
-    request.params.id,
-    { title: request.body?.title, done: request.body?.done },
-    { returnDocument: "after", runValidators: true },
+  const doc = await TodoModel.findOneAndUpdate(
+    { _id: request.params.id, owner: response.locals.userId },
+    request.body as NewTodo,
+    {
+      returnDocument: "after", // return the updated document, not the old one
+      runValidators: true, // an update skips the schema rules unless you ask for them
+    },
   );
-  if (!todo) {
+
+  // Not there, or the todo of somebody else: both are a 404.
+  if (!doc) {
     response.status(404).json({ error: "Todo not found" });
     return;
   }
-  response.json(toTodo(todo));
+  response.json(toTodo(doc));
 });
 
+// DELETE /api/todos/:id: only my todo
 todosRouter.delete("/:id", async (request, response) => {
-  const todo = await todoModel.findByIdAndDelete(request.params.id);
-  if (!todo) {
+  const doc = await TodoModel.findOneAndDelete({
+    _id: request.params.id,
+    owner: response.locals.userId,
+  });
+
+  if (!doc) {
     response.status(404).json({ error: "Todo not found" });
     return;
   }
-  response.status(204).send();
+  response.status(204).end();
 });
-// Issue 2: add the routes here. The router is already mounted on /api/todos in app.ts.
-//
-// GET    /api/todos       -> 200 with the list of todos
-// POST   /api/todos       -> 201 with the new todo
-// PUT    /api/todos/:id   -> 200 with the updated todo, 404 for an unknown id
-// DELETE /api/todos/:id   -> 204 without a body, 404 for an unknown id
-//
-// The contract is in docs/api-contract.md at the root of the project.

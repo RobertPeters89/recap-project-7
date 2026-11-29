@@ -1,3 +1,4 @@
+import "./env"; // first: read .env before any other file needs a variable
 import { app } from "./app";
 import { connectToDatabase } from "./db";
 

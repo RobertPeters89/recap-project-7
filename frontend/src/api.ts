@@ -1,73 +1,50 @@
-// The backend allows requests from http://localhost:5173 (CORS), so the frontend can call it directly.
-import type { Todo } from "./types";
+import type { NewTodo, Todo } from "./types";
 
-export const API_URL: string =
-  import.meta.env.VITE_API_URL ?? "http://localhost:3001/api";
+// Vite forwards /api to the backend (see vite.config.ts).
+export const API_URL = "/api";
 
-async function getErrorMessage(
-  response: Response,
-  fallback: string,
-): Promise<string> {
+/** Reads the error message of the API ({ "error": "..." }) or falls back to a general one. */
+async function getErrorMessage(response: Response): Promise<string> {
   try {
     const body: { error?: string } = await response.json();
-    return body.error ?? fallback;
+    if (body.error) return body.error;
   } catch {
-    return fallback;
+    // The body is not JSON: use the general message.
   }
+  return `Request failed (${response.status})`;
 }
 
-export async function fetchTodos(): Promise<Todo[]> {
-  const response = await fetch(`${API_URL}/todos`);
-  if (!response.ok) {
-    throw new Error(
-      await getErrorMessage(response, "Could not load the todos"),
-    );
-  }
-  return response.json();
+/** The fetcher for `useSWR`. */
+export async function fetcher(url: string): Promise<Todo[]> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(await getErrorMessage(response));
+  const data: Todo[] = await response.json();
+  return data;
 }
 
-export async function createTodo(title: string): Promise<Todo> {
+export async function createTodo(newTodo: NewTodo): Promise<Todo> {
   const response = await fetch(`${API_URL}/todos`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(newTodo),
   });
-  if (!response.ok) {
-    throw new Error(await getErrorMessage(response, "Could not add the todo"));
-  }
-  return response.json();
+  if (!response.ok) throw new Error(await getErrorMessage(response));
+  const data: Todo = await response.json();
+  return data;
 }
 
-export async function updateTodo(todo: Todo): Promise<Todo> {
-  const response = await fetch(`${API_URL}/todos/${todo.id}`, {
+export async function updateTodo(id: string, todo: NewTodo): Promise<Todo> {
+  const response = await fetch(`${API_URL}/todos/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: todo.title, done: todo.done }),
+    body: JSON.stringify(todo),
   });
-  if (!response.ok) {
-    throw new Error(
-      await getErrorMessage(response, "Could not update the todo"),
-    );
-  }
-  return response.json();
+  if (!response.ok) throw new Error(await getErrorMessage(response));
+  const data: Todo = await response.json();
+  return data;
 }
 
 export async function deleteTodo(id: string): Promise<void> {
-  const response = await fetch(`${API_URL}/todos/${id}`, {
-    method: "DELETE",
-  });
-  if (!response.ok) {
-    throw new Error(
-      await getErrorMessage(response, "Could not delete the todo"),
-    );
-  }
+  const response = await fetch(`${API_URL}/todos/${id}`, { method: "DELETE" });
+  if (!response.ok) throw new Error(await getErrorMessage(response));
 }
-// updateTodo(todo: Todo): Die Funktion bekommt ein ganzes Todo-Objekt mit id, title und done. Sie enthält schon die neuen Werte, z. B. done: true.
-// `${API_URL}/todos/${todo.id}`: Die URL wird zusammengesetzt, z. B. http://localhost:3001/api/todos/6aff.... Das ist dasselbe, was du vorhin in Bruno getippt hast.
-// method: "PUT": Das ist die HTTP-Methode für "ersetze dieses Todo".
-// headers: { "Content-Type": "application/json" }: Damit weiß Express, dass der Body JSON ist. Ohne diese Zeile bleibt request.body leer.
-// JSON.stringify({ title, done }): Wandelt das Objekt in Text um, weil fetch nur Text schicken kann. Du schickst beide Felder mit, denn laut Contract ersetzt PUT das ganze Todo. Das id gehört in die URL, nicht in den Body.
-// if (!response.ok) throw ...: Bei 400, 404 oder 500 wirft die Funktion einen Fehler
-
-// Put all functions that talk to the API here (fetcher for `useSWR`, create, update, delete),
-// so that your components never call `fetch` themselves.

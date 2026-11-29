@@ -11,7 +11,7 @@ export const errorHandler: ErrorRequestHandler = (
   err,
   _request,
   response,
-  _next
+  _next,
 ) => {
   // express.json() throws a SyntaxError with status 400 for a body that is not valid JSON.
   if (err instanceof SyntaxError && "status" in err && err.status === 400) {
